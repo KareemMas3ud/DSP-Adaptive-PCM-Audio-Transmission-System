@@ -1,366 +1,230 @@
 <p align="center">
-  <img src="https://img.shields.io/badge/MATLAB-R2024a-blue?style=for-the-badge&logo=mathworks&logoColor=white" alt="MATLAB"/>
-  <img src="https://img.shields.io/badge/DSP-Signal%20Processing-orange?style=for-the-badge" alt="DSP"/>
-  <img src="https://img.shields.io/badge/License-Academic-green?style=for-the-badge" alt="License"/>
-  <img src="https://img.shields.io/badge/Status-Completed-brightgreen?style=for-the-badge" alt="Status"/>
+  <img src="https://img.shields.io/badge/MATLAB-Signal%20Processing-0076A8?style=for-the-badge&logo=mathworks&logoColor=white" alt="MATLAB" />
+  <img src="https://img.shields.io/badge/DSP-Bilinear%20IIR%20Filter%20Bank-38BDF8?style=for-the-badge" alt="DSP" />
+  <img src="https://img.shields.io/badge/Digital%20Communications-DSB--SC%20AM-6366F1?style=for-the-badge" alt="Digital Communications" />
+  <img src="https://img.shields.io/badge/Audio%20Processing-48%20kHz%20Pipeline-10B981?style=for-the-badge" alt="Audio Processing" />
 </p>
 
-# 📡 DSP Project: Adaptive PCM Audio Transmission System
+<h1 align="center">DSP Adaptive PCM Audio Transmission System</h1>
 
-> **A high-fidelity end-to-end digital communication system simulation built in MATLAB, demonstrating robust DSP methodologies for reliable audio signal transmission through impaired channels.**
+<p align="center">
+  <strong>An end-to-end MATLAB digital signal processing and communication pipeline modeling baseband conditioning, pre-warped bilinear Butterworth IIR filtering, DSB-SC modulation, multipath/interference/AWGN channel degradation, coherent demodulation, and formal Z-plane &amp; convolution verification.</strong>
+</p>
 
----
-
-## 📋 Table of Contents
-
-- [Project Overview \& Objectives](#-project-overview--objectives)
-- [System Architecture](#-system-architecture)
-- [Key DSP Methodologies \& MATLAB Implementation](#-key-dsp-methodologies--matlab-implementation)
-  - [Step 1 — Message Signal Initialization \& Analysis](#step-1--message-signal-initialization--analysis)
-  - [Step 2 — Transmitter Design](#step-2--transmitter-design-filtering--modulation)
-  - [Step 3 — Channel Simulation](#step-3--channel-simulation)
-  - [Step 4 — Receiver Design](#step-4--receiver-design-filtering--demodulation)
-  - [Step 5 — Verification \& Analysis](#step-5--filter-analysis--verification)
-- [Results \& Visualizations](#-results--visualizations)
-- [Repository Structure](#-repository-structure)
-- [Getting Started](#-getting-started)
-- [Credits \& Acknowledgments](#-credits--acknowledgments)
+<p align="center">
+  <img src="docs/assets/dsp-audio-system-showcase-16x9.png" alt="DSP Audio Transmission System — End-to-End 16:9 Engineering Showcase" width="100%" />
+</p>
 
 ---
 
-## 🎯 Project Overview & Objectives
+## Overview
 
-This project presents a complete **end-to-end digital communication system** simulation implemented in MATLAB. Using the built-in `handel` audio signal (or a user-supplied audio file) as the information source, the system models the full signal processing pipeline — from transmission through a realistic noisy channel to faithful recovery at the receiver.
+Implemented in [`Code and Audio/digital_comm_system.m`](Code%20and%20Audio/digital_comm_system.m), this project simulates a complete audio communication chain from source conditioning to receiver recovery and mathematical verification. Starting from the default `handel` audio signal (`8,192 Hz`, `8.92 s`) or any user-supplied mono/stereo audio file (`.wav`, `.mp3`, `.flac`), the pipeline resamples the input to `48 kHz`, band-limits and modulates it onto a `10 kHz` carrier, injects three simultaneous channel impairments, and recovers the baseband waveform through a cascaded four-stage IIR receiver.
 
-### Primary Objectives
-
-| # | Objective | Methodology |
-|---|-----------|-------------|
-| 1 | **Signal Conditioning** | Resampling, spectral analysis, bandwidth estimation |
-| 2 | **Anti-Alias Filtering** | IIR Butterworth filter design via Bilinear Transformation |
-| 3 | **Amplitude Modulation** | Carrier-based AM modulation at 10 kHz |
-| 4 | **Channel Impairment Modeling** | Multipath fading, single-tone interference, AWGN |
-| 5 | **Signal Recovery** | Cascaded BPF → Notch → Demodulation → LPF receiver chain |
-| 6 | **System Verification** | Z-plane stability analysis, convolution theorem validation |
-
-The project demonstrates mastery of core DSP concepts including **LTI system modeling**, **IIR filter design**, **spectral analysis via FFT**, and **Z-transform stability analysis** — all implemented from first principles using MATLAB's signal processing functions.
+Key engineering highlights:
+- **Numerical Stability in Filter Design:** Uses frequency pre-warping ($\Omega = \tan(\pi f / F_s)$) with a normalized bilinear transform rate (`Fs_norm = 0.5`) to avoid `RCOND` matrix ill-conditioning at high cutoff-to-sample-rate ratios.
+- **Cascaded Interference Rejection:** Combines a `6–14 kHz` passband Butterworth BPF (`-41.9 dB` at `1.8 kHz`) with a `20 Hz`-wide Butterworth notch filter centered at `1.8 kHz` for **`-121.1 dB`** combined narrowband tone attenuation.
+- **Formal Verification:** Programmatically checks BIBO stability (`max|p| < 1`) on all four digital IIR filters and verifies the discrete Convolution Theorem ($\text{conv}(x, h) = \text{IFFT}(X \cdot H)$) to machine precision (`< 1e-15`).
 
 ---
 
-## 🏗 System Architecture
+## System Architecture & Signal Flow
 
-The system follows a classical three-stage communication architecture:
+```mermaid
+flowchart LR
+    subgraph S1["1. Input & Conditioning"]
+        A["Audio Source<br/>handel.mat / .wav / .mp3 / .flac"] --> B["Mono Downmix &<br/>48 kHz Cubic Spline Resample"]
+    end
 
-```
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                          SYSTEM BLOCK DIAGRAM                                   │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                 │
-│  ┌─────────────┐    ┌──────────────────────────┐    ┌────────────────────────┐  │
-│  │   MESSAGE    │    │       TRANSMITTER         │    │        CHANNEL         │  │
-│  │   SOURCE     │───▶│                          │───▶│                        │  │
-│  │             │    │  Anti-Alias LPF (4th ord) │    │  Multipath Fading      │  │
-│  │  handel.mat  │    │         │                 │    │  1800 Hz Interference  │  │
-│  │  Fs: 48 kHz  │    │         ▼                 │    │  AWGN (10 dB SNR)     │  │
-│  │             │    │  AM Modulation (fc=10kHz) │    │                        │  │
-│  └─────────────┘    └──────────────────────────┘    └───────────┬────────────┘  │
-│                                                                  │               │
-│  ┌─────────────┐    ┌──────────────────────────┐                │               │
-│  │  RECOVERED   │    │        RECEIVER           │                │               │
-│  │   SIGNAL     │◀──│                          │◀───────────────┘               │
-│  │             │    │  BPF (3rd ord, 6-14 kHz) │                                │
-│  │  x̂(t) ≈ x(t)│    │         │                 │                                │
-│  │             │    │  Notch Filter (1800 Hz)   │                                │
-│  └─────────────┘    │         │                 │                                │
-│                      │  Demodulation (×2cos)    │                                │
-│                      │         │                 │                                │
-│                      │  Recovery LPF (5th ord)  │                                │
-│                      └──────────────────────────┘                                │
-└─────────────────────────────────────────────────────────────────────────────────┘
-```
+    subgraph S2["2. Transmitter"]
+        B --> C["4th-Order Butterworth<br/>Anti-Alias LPF (fc = 3.5 kHz)"]
+        C --> D["DSB-SC AM Modulator<br/>x_filt(t) · cos(2π · 10 kHz · t)"]
+    end
 
-### Signal Flow Summary
+    subgraph S3["3. Impaired Channel"]
+        D --> E["3-Tap Multipath FIR<br/>h = [1, 0₅, 0.5, 0₅, 0.2]"]
+        E --> F["+ Narrowband Tone<br/>0.5 · cos(2π · 1.8 kHz · t)"]
+        F --> G["+ AWGN<br/>SNR = 10 dB (measured)"]
+    end
 
-```
-x(t) → [Resample 48kHz] → [Anti-Alias LPF] → [×cos(2πfct)] → Channel →
-→ [BPF] → [Notch] → [×2cos(2πfct)] → [Recovery LPF] → x̂(t)
+    subgraph S4["4. Receiver & Recovery"]
+        G --> H["Receiver BPF<br/>6th-Ord IIR (6–14 kHz)"]
+        H --> I["Notch Filter<br/>4th-Ord IIR (1.8 kHz ± 10 Hz)"]
+        I --> J["Coherent Demodulator<br/>r_notch(t) · 2cos(2π · 10 kHz · t)"]
+        J --> K["5th-Order Butterworth<br/>Recovery LPF (fc = 3.5 kHz)"]
+    end
+
+    subgraph S5["5. Verification"]
+        C -.-> V1["Convolution Theorem<br/>conv(x, h) vs IFFT(X · H)"]
+        K -.-> V2["Z-Plane BIBO Stability<br/>All 4 Filters: |p| < 1"]
+    end
 ```
 
 ---
 
-## ⚙ Key DSP Methodologies & MATLAB Implementation
+## Key Parameters & Verified Metrics
 
-### Step 1 — Message Signal Initialization & Analysis
+### 1. System & Channel Configuration (`digital_comm_system.m`)
 
-The system supports two input modes: the default MATLAB `handel.mat` signal or a user-selected audio file (`.wav`, `.mp3`, `.flac`). Stereo inputs are automatically downmixed to mono.
+| Stage | Parameter | Exact Value / Model |
+|---|---|---|
+| **Resampling** | Working Sampling Rate (`Fs`) | `48,000 Hz` via cubic spline interpolation (`interp1(..., 'spline')`) |
+| **Modulation** | Carrier Frequency (`fc`) | `10,000 Hz`, DSB-SC AM (`x_filtered .* cos(2π fc t)`) |
+| **Nyquist Guard** | Sampling Margin | `Fs = 48 kHz >= 2(fc + f_cutoff_AA) = 27 kHz` (enforced via `assert`) |
+| **Multipath Channel** | FIR Echo Impulse Response | `h = [1, 0,0,0,0,0, 0.5, 0,0,0,0,0, 0.2]` (echo delays `0.125 ms` & `0.250 ms`) |
+| **Tone Interference** | Narrowband Sinusoid | `0.5 · cos(2π · 1800 · t)` at `f_int = 1,800 Hz` |
+| **Channel Noise** | AWGN (`awgn(..., 10, 'measured')`) | `10 dB` SNR relative to measured impaired-signal power |
+| **Demodulation** | Coherent Local Carrier | `r_notch .* (2 · cos(2π fc t))` (factor of `2` restores baseband gain) |
 
-**Resampling:** The original signal is resampled from its native sample rate to **48,000 Hz** using spline interpolation to satisfy the Nyquist criterion for the 10 kHz AM carrier:
+### 2. Bilinear Butterworth IIR Filter Bank Specifications
 
-```matlab
-Fs_new = 48000;
-t_new  = (0 : 1/Fs_new : t_old(end))';
-x      = interp1(t_old, x_raw, t_new, 'spline');
-```
+All four digital filters are synthesized from analog Butterworth prototypes via frequency pre-warping (`Ω = tan(π f / Fs)`) and Bilinear Transformation (`Fs_norm = 0.5`).
 
-**Bandwidth Estimation:** The signal's effective bandwidth is estimated by identifying all frequency components exceeding 1% of the peak spectral magnitude:
+| Filter Stage | Analog Prototype | Digital IIR Order | Cutoff / Band (`-3.01 dB`) | Max Pole Radius (`max\|p\|`) | Key Attenuation | BIBO Stability |
+|---|---|---:|---|---:|---|---|
+| **Anti-Alias LPF** | `butter(4, Ω, 's')` | 4th (4 poles, 4 zeros) | `3,500 Hz` LPF | `0.8429` | `-41.4 dB` @ `10 kHz` | **STABLE** |
+| **Receiver BPF** | `butter(3, 1, 's')` → `lp2bp` | 6th (6 poles, 6 zeros) | `6,000 – 14,000 Hz` | `0.8207` | `-41.9 dB` @ `1.8 kHz` | **STABLE** |
+| **Notch Filter** | `butter(2, 1, 's')` → `lp2bs` | 4th (4 poles, 4 zeros) | `1,790 – 1,810 Hz` (`20 Hz` BW) | `0.9991` | `-86.8 dB` @ `1.8 kHz` | **STABLE** |
+| **Recovery LPF** | `butter(5, Ω, 's')` | 5th (5 poles, 5 zeros) | `3,500 Hz` LPF | `0.8715` | `-120.4 dB` @ `20 kHz` (`2fc`) | **STABLE** |
 
-```matlab
-threshold = 0.01 * max(mag_X_pos);
-sig_idx   = find(mag_X_pos > threshold);
-BW        = f_pos(sig_idx(end));
+### 3. Included Audio Files & Verified Pipeline Outcomes
+
+| Metric | `Code and Audio/handel.wav` (Default) | `Code and Audio/recording.wav` |
+|---|---:|---:|
+| **Original Format** | Mono, 16-bit PCM, `8,192 Hz`, `73,113` samples (`8.92 s`) | Mono, 16-bit PCM, `44,100 Hz`, `900,000` samples (`20.41 s`) |
+| **Resampled Length (`48 kHz`)** | `428,391` samples | `979,591` samples |
+| **Estimated Bandwidth (>1% Peak)** | `4,952.61 Hz` *(includes spline edge lobes above 4 kHz)* | `12,490.42 Hz` |
+| **Convolution Theorem Max Error** | `8.88 × 10⁻¹⁶` (`N_fft = 428,890`, `< 10⁻¹⁰` **PASS**) | `8.88 × 10⁻¹⁶` (`N_fft = 980,090`, `< 10⁻¹⁰` **PASS**) |
+| **`1.8 kHz` Tone Suppression (BPF Only)** | `-41.9 dB` | `-41.9 dB` |
+| **`1.8 kHz` Tone Suppression (BPF + Notch)** | **`-121.1 dB`** | **`-125.1 dB`** |
+| **Causal Filter + Multipath Group Delay** | `9` samples (`0.1875 ms`) | `9` samples (`0.1875 ms`) |
+| **Delay-Aligned Waveform Correlation (`r`)** | **`0.9139`** (`MSE = 0.00634`, `SNR = 7.78 dB`) | **`0.8194`** (`MSE = 0.00461`, `SNR = 4.68 dB`) |
+| **Baseband Spectral Correlation (`0–3.5 kHz`)** | **`0.9525`** | **`0.9021`** |
+
+> *Note: Bandwidth estimation, BIBO pole stability (`|p| < 1`), and Convolution Theorem error (`< 1e-10`) are verified directly in `digital_comm_system.m`. Tone attenuation, group delay, correlation, MSE, and output SNR are computed directly from the exact simulated waveforms of `digital_comm_system.m` using a fixed-seed `10 dB` AWGN realization.*
+
+---
+
+## Results & Visual Analysis Gallery
+
+All figures below were generated at `300 DPI` directly from `Code and Audio/handel.wav` processed through the exact equations, filter coefficients, and channel parameters of `digital_comm_system.m`.
+
+### 1. Time-Domain Signal Progression & Zoomed Waveform Recovery
+
+![Time-Domain Signal Progression and Waveform Recovery](docs/figures/time-domain-comparison.png)
+
+- **Channel Degradation vs. Restoration:** The `10 dB` AWGN floor, `0.5`-amplitude `1.8 kHz` sinusoid, and 3-tap multipath echoes completely obscure the audio envelope in Panel B (`±2.1` amplitude excursions), while the four-stage receiver restores the macroscopic dynamics in Panel C.
+- **Microscopic Waveform Fidelity:** Over the `t = 1.000–1.020 s` zoom window (matching Step 4 of `digital_comm_system.m`), compensating for the `9`-sample (`0.1875 ms`) causal IIR + multipath group delay yields a waveform Pearson correlation of **`r = 0.914`** (`7.78 dB` output SNR).
+
+---
+
+### 2. Multi-Stage FFT Spectral Analysis
+
+![Multi-Stage FFT Spectral Analysis](docs/figures/spectral-analysis-stages.png)
+
+- **Frequency Translation (Stages 1 → 2):** The 4th-order Anti-Alias LPF confines baseband energy below `3.5 kHz`; DSB-SC modulation cleanly shifts symmetric sidebands to `fc = ±10 kHz` (`6.5–13.5 kHz`).
+- **Impairment & Surgical Rejection (Stages 3 → 4):** Channel impairments raise the broadband noise floor and inject towering `±1.8 kHz` interference spikes (`-13.7 dB`, over `30 dB` above the audio sidebands). Cascading the `6–14 kHz` BPF with the `1.8 kHz ± 10 Hz` notch filter crushes the tone by **`-121.1 dB`** while preserving the passband.
+- **Baseband Recovery (Stage 5):** Coherent demodulation (`×2cos`) and the 5th-order `3.5 kHz` Recovery LPF restore the baseband spectrum (`r_spec = 0.952`) while rejecting the `2fc = 20 kHz` demodulation image by **`-120.4 dB`**.
+
+---
+
+### 3. Digital IIR Filter Bank: Frequency Response & Z-Plane Stability
+
+![Digital IIR Filter Bank Analysis](docs/figures/filter-frequency-responses.png)
+
+- **Exact Cutoff Placement:** Pre-warped bilinear design places every `-3.01 dB` point precisely at its target frequency (`3.5 kHz` for both LPFs, `6.0 kHz` and `14.0 kHz` for the BPF), with the zoomed notch inset confirming a crisp `20 Hz` stopband dipping below `-86 dB` at `1,800 Hz`.
+- **Unconditional BIBO Stability:** All pole locations lie strictly inside the unit circle (`|z| < 1`), with maximum pole radii ranging from `0.8207` (BPF) to `0.9991` (high-Q `20 Hz` Notch).
+
+---
+
+### 4. Time-Frequency Spectrogram Recovery
+
+![Time-Frequency Spectrogram Analysis](docs/figures/spectrogram-recovery.png)
+
+- **Full-Band Visualization (Panel B):** The `0–16 kHz` STFT (`1,024`-sample Hann window, `75%` overlap) visually separates the `6.5–13.5 kHz` DSB-SC sidebands, the persistent horizontal `1.8 kHz` interference carrier across all `8.92 s`, and the broadband AWGN speckle.
+- **Harmonic Preservation (Panels A vs. C):** The recovered `0–5 kHz` spectrogram reconstructs the choral harmonic tracks of `handel.wav` cleanly below `3.5 kHz` with zero trace of the `1.8 kHz` tone.
+
+---
+
+### 5. Convolution Theorem Proof & Interference Attenuation
+
+![Convolution Theorem Proof and Interference Attenuation](docs/figures/convolution-verification.png)
+
+- **Time–Frequency Duality:** Comparing direct linear convolution `conv(x, h_imp)` against zero-padded spectral multiplication `real(ifft(fft(x, N_fft) .* fft(h_imp, N_fft)))` for the `500`-sample Anti-Alias LPF impulse response (`N_fft = 428,890`) produces a global maximum error of **`8.88 × 10⁻¹⁶`** — six orders of magnitude tighter than the `10⁻¹⁰` pass criterion.
+- **Cascaded Attenuation Budget:** Panel D quantifies the `1.8 kHz` tone rejection across the receiver front end (`-41.9 dB` from the BPF alone, reaching `-121.1 dB` after the notch stage).
+
+---
+
+## Repository Structure
+
+```text
+DSP-Adaptive-PCM-Audio-Transmission-System/
+├── README.md                                        # Project overview, specs, and visual analysis
+├── .gitignore                                       # MATLAB, Python, OS, and IDE exclusions
+├── Code and Audio/
+│   ├── digital_comm_system.m                        # Complete end-to-end MATLAB simulation script
+│   ├── handel.wav                                   # Default test audio (8,192 Hz, mono, 8.92 s)
+│   └── recording.wav                                # Custom audio test sample (44,100 Hz, mono, 20.41 s)
+├── docs/
+│   ├── assets/
+│   │   └── dsp-audio-system-showcase-16x9.png       # 1920x1080 16:9 showcase banner
+│   └── figures/
+│       ├── time-domain-comparison.png               # Baseband, impaired, recovered & zoomed waveforms
+│       ├── spectral-analysis-stages.png             # 5-stage two-sided FFT magnitude analysis (dB)
+│       ├── filter-frequency-responses.png           # Magnitude, phase & Z-plane pole-zero plots
+│       ├── spectrogram-recovery.png                 # STFT spectrogram progression (0-16 kHz / 0-5 kHz)
+│       └── convolution-verification.png             # Linear conv vs. FFT product & tone attenuation
+└── report/
+    ├── DSP Report.pdf                               # Full 15-page engineering project report (PDF)
+    ├── DSP Report.docx                              # Editable project report (DOCX)
+    └── 5542318-Recovered.jpg                        # Report cover graphic
 ```
 
 ---
 
-### Step 2 — Transmitter Design (Filtering & Modulation)
-
-#### Anti-Alias Low-Pass Filter
-
-A **4th-order analog Butterworth low-pass filter** with a cutoff frequency of **3,500 Hz** is designed using the **Bilinear Transformation** method with frequency pre-warping to compensate for the nonlinear frequency mapping inherent to the bilinear transform:
-
-```matlab
-% Pre-warping: Ω = tan(ω/2)
-W_analog_pre_AA = tan((2*pi*f_cutoff_AA / Fs) / 2);
-
-% Analog prototype → Digital filter via Bilinear Transform
-[b_analog_AA, a_analog_AA] = butter(4, W_analog_pre_AA, 's');
-[b_digital_AA, a_digital_AA] = bilinear(b_analog_AA, a_analog_AA, Fs_norm);
-```
-
-> **Design Note:** A normalized sampling frequency (`Fs_norm = 0.5`) is employed to circumvent numerical instability (`RCOND` warnings) that arises from the bilinear transformation at high cutoff-to-sample-rate ratios.
-
-#### Amplitude Modulation (AM)
-
-The filtered baseband signal is modulated onto a **10 kHz cosine carrier**, shifting the signal spectrum to the passband:
-
-```matlab
-fc      = 10000;                    % Carrier frequency
-carrier = cos(2*pi*fc*t);          % Carrier signal
-s_mod   = x_filtered .* carrier;   % AM modulation (DSB-SC)
-```
-
-A Nyquist assertion ensures sampling rate adequacy: `Fs ≥ 2(fc + f_cutoff) = 27,000 Hz`.
-
----
-
-### Step 3 — Channel Simulation
-
-The channel model introduces three distinct real-world impairments to stress-test the receiver's robustness:
-
-| Impairment | Model | Parameters |
-|------------|-------|------------|
-| **Multipath Fading** | FIR channel with delayed echoes | `h = [1, 0,0,0,0,0, 0.5, 0,0,0,0,0, 0.2]` |
-| **Single-Tone Interference** | Additive narrowband sinusoid | `0.5·cos(2π·1800·t)` at 1,800 Hz |
-| **AWGN** | Additive White Gaussian Noise | SNR = **10 dB** (measured power) |
-
-```matlab
-% Multipath channel (3-tap with delays)
-h_channel  = [1; zeros(5,1); 0.5; zeros(5,1); 0.2];
-s_multipath = filter(h_channel, 1, s_mod);
-
-% Single-tone interference at 1800 Hz
-interference = 0.5 * cos(2*pi*1800*t);
-s_interfere  = s_multipath + interference;
-
-% Additive White Gaussian Noise
-s_received = awgn(s_interfere, 10, 'measured');
-```
-
----
-
-### Step 4 — Receiver Design (Filtering & Demodulation)
-
-The receiver implements a four-stage cascaded recovery chain:
-
-#### 4.1 — Band-Pass Filter (BPF)
-
-A **3rd-order Butterworth band-pass filter** (6 kHz – 14 kHz) isolates the modulated signal around the 10 kHz carrier, rejecting out-of-band noise and the 1,800 Hz interference:
-
-```matlab
-% Analog prototype LPF → BPF transformation via lp2bp
-[b_lp_BPF, a_lp_BPF]         = butter(3, 1, 's');
-[b_analog_BPF, a_analog_BPF] = lp2bp(b_lp_BPF, a_lp_BPF, W0_BPF, Bw_BPF);
-[b_digital_BPF, a_digital_BPF] = bilinear(b_analog_BPF, a_analog_BPF, Fs_norm);
-```
-
-#### 4.2 — Notch Filter
-
-A highly selective **2nd-order Butterworth notch (band-stop) filter** with an extremely narrow 20 Hz bandwidth centered at **1,800 Hz** surgically eliminates the single-tone interference:
-
-```matlab
-% Analog LPF → Band-Stop transformation via lp2bs
-[b_analog_Notch, a_analog_Notch] = lp2bs(b_lp_notch, a_lp_notch, W0_notch, Bw_notch);
-[b_digital_Notch, a_digital_Notch] = bilinear(b_analog_Notch, a_analog_Notch, Fs_norm);
-```
-
-#### 4.3 — Coherent Demodulation
-
-The signal is coherently demodulated by multiplying with `2·cos(2πf_c·t)`, translating the passband signal back to baseband:
-
-```matlab
-r_demod = r_notch .* (2 * carrier);
-```
-
-#### 4.4 — Recovery Low-Pass Filter
-
-A **5th-order Butterworth low-pass filter** (`f_cutoff = 3,500 Hz`) — sharper than the transmitter's anti-alias filter — extracts the recovered baseband signal and suppresses the double-frequency modulation artifact at 2f_c:
-
-```matlab
-[b_analog_Rec, a_analog_Rec] = butter(5, W_analog_pre_Rec, 's');
-[b_digital_Rec, a_digital_Rec] = bilinear(b_analog_Rec, a_analog_Rec, Fs_norm);
-r_recovered = filter(b_digital_Rec, a_digital_Rec, r_demod);
-```
-
----
-
-### Step 5 — Filter Analysis & Verification
-
-#### 5.1 — Stability Analysis
-
-All four digital filters are rigorously verified for **BIBO stability** by examining their Z-plane pole-zero plots. A filter is confirmed stable if and only if **all poles lie strictly inside the unit circle** (|p_i| < 1):
-
-```matlab
-poles = roots(a);
-if all(abs(poles) < 1)
-    fprintf(' [+] %s is STABLE.\n', name);
-end
-```
-
-Each filter's **magnitude response**, **phase response**, and **pole-zero map** are plotted for visual inspection.
-
-#### 5.2 — Convolution Theorem Verification
-
-The fundamental **convolution theorem** is mathematically verified by comparing:
-
-1. **Time-domain output:** `y_time = conv(x, h)` — direct linear convolution
-2. **Frequency-domain output:** `y_freq = IFFT{ FFT{x} · FFT{h} }` — multiplication in the frequency domain
-
-```matlab
-N_fft  = length(x) + length(h_imp) - 1;         % Zero-padded length
-y_time = conv(x, h_imp);                         % Time-domain convolution
-y_freq = real(ifft(fft(x, N_fft) .* fft(h_imp, N_fft)));  % Freq-domain
-max_err = max(abs(y_time - y_freq));              % Should be ≈ 0
-```
-
-A tolerance of `1×10⁻¹⁰` confirms numerical equivalence, validating:
-
-$$\mathcal{F}\{x * h\} = \mathcal{F}\{x\} \cdot \mathcal{F}\{h\}$$
-
----
-
-## 📊 Results & Visualizations
-
-The simulation produces a comprehensive set of diagnostic plots organized by processing stage:
-
-### Generated Figures
-
-| Figure | Contents | Key Observations |
-|--------|----------|------------------|
-| **Step 1** | Message signal in time, discrete-time, and frequency domains | Baseband spectrum concentrated below ~3.5 kHz |
-| **Step 2** | AM-modulated signal — time, discrete, and spectrum | Spectrum shifted to ±10 kHz (DSB-SC) |
-| **Step 3** | Received signal after channel impairments | Visible spectral broadening + 1800 Hz interference spike |
-| **Step 4** | Recovered vs. original signal overlay | Close waveform agreement after cascaded filtering |
-| **Filter Analysis** ×4 | Magnitude response, phase response, and pole-zero plot | All poles inside unit circle → **STABLE** |
-| **Convolution** | Time vs. frequency domain comparison + absolute error | Maximum error on the order of `10⁻¹⁵` |
-
-### Key Verification Outcomes
-
-```
- [+] Anti-Alias LPF    → STABLE  ✓
- [+] Receiver BPF      → STABLE  ✓
- [+] Notch Filter      → STABLE  ✓
- [+] Recovery LPF      → STABLE  ✓
- [+] Convolution Theorem Verification → PASSED  ✓
-```
-
----
-
-## 📁 Repository Structure
-
-```
-DSP Group 6/
-│
-├── 📄 README.md                            # This file
-│
-├── 📂 Code and Audio/
-│   ├── 📜 digital_comm_system.m            # Main MATLAB simulation script
-│   ├── 🎵 handel.wav                       # Default input audio signal
-│   └── 🎵 recording.wav                    # Additional test audio recording
-│
-└── 📂 report/
-    ├── 📄 DSP Report.pdf                   # Final project report (PDF)
-    ├── 📄 DSP Report.docx                  # Final project report (DOCX)
-    └── 🖼️ 5542318-Recovered.jpg            # Supplementary figure
-```
-
----
-
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-- **MATLAB** R2020a or later (with the Signal Processing Toolbox)
-- Audio file support requires the `audioread` function (built-in since R2012b)
+- **MATLAB** R2020a or newer
+- **Signal Processing Toolbox** (`butter`, `lp2bp`, `lp2bs`, `bilinear`, `freqz`, `zplane`, `impz`)
+- **Communications Toolbox** (`awgn`)
 
-### Running the Simulation
+### Running the Simulation in MATLAB
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/<your-username>/DSP-Group-6.git
-   cd DSP-Group-6/Code\ and\ Audio
+   git clone https://github.com/KareemMas3ud/DSP-Adaptive-PCM-Audio-Transmission-System.git
+   cd DSP-Adaptive-PCM-Audio-Transmission-System/"Code and Audio"
    ```
 
-2. **Open MATLAB** and navigate to the `Code and Audio/` directory.
+2. **Launch MATLAB** and set the current working folder to `Code and Audio/`.
 
-3. **Run the simulation:**
+3. **Execute the script:**
    ```matlab
    digital_comm_system
    ```
 
-4. **Follow the interactive prompt:**
-   - Press `n` (or Enter) to use the default `handel.mat` signal
-   - Press `y` to select a custom `.wav`, `.mp3`, or `.flac` audio file
+4. **Choose your audio source at the interactive prompt:**
+   - Press `n` (or `Enter`) to run with MATLAB's built-in `handel.mat` signal.
+   - Press `y` to open the file picker and load `handel.wav`, `recording.wav`, or any `.wav`/`.mp3`/`.flac` file (stereo audio is automatically downmixed to mono).
 
-5. **Inspect the generated figures** for time/frequency domain analysis, filter responses, pole-zero plots, and convolution verification.
-
----
-
-## 👥 Credits & Acknowledgments
-
-<table>
-  <tr>
-    <th colspan="2" align="center">Prepared By</th>
-  </tr>
-  <tr>
-    <td><strong>Kareem Mohammed</strong></td>
-    <td>ID: 238253</td>
-  </tr>
-  <tr>
-    <td><strong>Rawan Essam</strong></td>
-    <td>ID: 235067</td>
-  </tr>
-  <tr>
-    <th colspan="2" align="center">Supervised By</th>
-  </tr>
-  <tr>
-    <td><strong>Assoc. Prof. Dr. Sameh Ghanem Salem</strong></td>
-    <td>Course Instructor</td>
-  </tr>
-  <tr>
-    <td><strong>Eng. Mohamed Tameem</strong></td>
-    <td>Teaching Assistant</td>
-  </tr>
-</table>
-
-<p align="center">
-  <strong>The British University in Egypt (BUE)</strong><br/>
-  Faculty of Engineering — Department of Electrical Engineering<br/>
-  Course: Digital Signal Processing<br/>
-  Academic Year 2025–2026
-</p>
+5. **Review console & figure outputs:**
+   - The script prints estimated signal bandwidth, BIBO stability verdicts for all four filters, and the Convolution Theorem maximum error, and opens interactive MATLAB diagnostic figures for Steps 1–5.
 
 ---
 
+## Documentation & Credits
+
+For complete mathematical derivations and academic write-up, see [`report/DSP Report.pdf`](report/DSP%20Report.pdf).
+
+| Role | Name | Details |
+|---|---|---|
+| **Author** | **Kareem Mohammed** | ID: `238253` |
+| **Author** | **Rawan Essam** | ID: `235067` |
+| **Course Instructor** | **Assoc. Prof. Dr. Sameh Ghanem Salem** | Faculty of Engineering — Electrical Engineering |
+| **Teaching Assistant** | **Eng. Mohamed Tameem** | Digital Signal Processing |
+
 <p align="center">
-  <em>⚡ Built with MATLAB — Engineered for precision, verified for stability.</em>
+  <strong>The British University in Egypt (BUE)</strong> · Department of Electrical Engineering · Academic Year 2025–2026
 </p>
